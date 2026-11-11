@@ -3,6 +3,26 @@
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.0] - 2026-11-11
+
+### 变更（破坏性）
+
+- **agent 工具改名 `session_search` → `session_fulltext_search`**。DSH 自带的实验
+  子插件 `@deepseek-ai/dsh-tool-session-query` 也注册名为 `session_search` 的工具，
+  两个插件同时启用时工具名会互相覆盖 / 注册失败。新名不在上游保留名单内。
+- **typert remote 命名空间改名 `sessionSearch` → `sessionFulltextSearch`**（服务名
+  `sessionFulltextSearchRemote`、编解码类型 `…Query` / `…Result` 同步改名）。
+- client 侧加载 id 与 locale 命名空间 `session-search` → `session-fulltext-search`。
+- 避让范围按上游全名单预先覆盖：`session_search`、`session_event_search`、
+  `session_trace`、`session_event_trace`、`session_event_read`。
+
+### 新增
+
+- `lib/index.js` 导出 `RESERVED_SESSION_TOOL_NAMES`（上游名单快照）、
+  `FULLTEXT_SEARCH_TOOL_NAME` 与 `assertNoReservedToolName()`，工具注册前先自检。
+- `test/naming.test.js`：命名撞车回归测试，任何一处改回旧名即测试报红。
+- README 双语新增「命名」章节，说明改名理由与后续改名纪律。
+
 ## [0.1.0] - 2026-10-05
 
 首个版本，许可证 **AGPL-3.0-only**。

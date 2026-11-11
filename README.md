@@ -13,7 +13,7 @@ Pure Node implementation, **zero third-party runtime dependencies**.
 
 ## Features
 
-- `session_search` — keyword search returning matched sessions (title / ID / working directory), matched line numbers, and the matching line content
+- `session_fulltext_search` — keyword search returning matched sessions (title / ID / working directory), matched line numbers, and the matching line content
 - Sorted by most-recently-used; scans the latest 20 sessions by default — tune with `maxSessions` / `limit`
 - Case-insensitive by default (toggle with `caseSensitive`)
 - **GUI panel**: sidebar-foot entry with keyword search; click a result to open that session
@@ -37,9 +37,9 @@ result to jump straight to that past session.
 
 ## Usage (agent tool)
 
-- "Find where I mentioned `<keyword>`" → call `session_search`
-- "Search my sessions for every mention of `<function name>`" → `session_search` query=`<function name>`
-- 中文：「我上次讨论过 `<关键词>`，帮我找找」→ `session_search`
+- "Find where I mentioned `<keyword>`" → call `session_fulltext_search`
+- "Search my sessions for every mention of `<function name>`" → `session_fulltext_search` query=`<function name>`
+- 中文：「我上次讨论过 `<关键词>`，帮我找找」→ `session_fulltext_search`
 
 ### Parameters
 
@@ -71,6 +71,21 @@ npm test        # 35 cases: record adaptation, zstd framing, search semantics, r
 
 Test fixtures are built from **real** `0.2.0-rc.2` session records, including a
 multi-frame zstd file mirroring dsh's actual on-disk layout.
+
+## Naming (why `session_fulltext_search`, not `session_search`)
+
+DSH ships an **experimental built-in sub-plugin** `@deepseek-ai/dsh-tool-session-query`
+that registers five agent tool names: `session_search`, `session_event_search`,
+`session_trace`, `session_event_trace`, `session_event_read`. Registering the same
+tool name twice makes one plugin silently overwrite (or fail to register) the other.
+
+This plugin therefore uses **`session_fulltext_search`** and reserves the whole
+`session_*` family against it: the typert remote namespace is
+`sessionFulltextSearch`, and the sidebar locale namespace is
+`session-fulltext-search`. `lib/index.js` exports `RESERVED_SESSION_TOOL_NAMES`
+(the upstream snapshot) plus `assertNoReservedToolName()`, which is checked before
+registration, and `test/naming.test.js` fails if any of these drift back — so a
+future rename here must stay clear of that list.
 
 ## Why use it
 

@@ -1,4 +1,4 @@
-// 新装配层的测试：searchSessions 引擎、SessionSearchRemote（GUI 走的 remote）、
+// 新装配层的测试：searchSessions 引擎、SessionFulltextSearchRemote（GUI 走的 remote）、
 // client bundle 的静态契约。
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 import { searchSessions, sessionMeta, listSessionLogs, sessionsRoot } from "../lib/engine.js";
 import { SEARCH_GROUPS } from "../lib/records.js";
-import { SessionSearchRemote, REMOTE_NAMESPACE, REMOTE_CONTRIBUTION } from "../lib/index.js";
+import { SessionFulltextSearchRemote, REMOTE_NAMESPACE, REMOTE_CONTRIBUTION } from "../lib/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(here, "sessions");
@@ -94,7 +94,7 @@ function withFixtureHome(fn) {
 }
 
 test("REMOTE_NAMESPACE: 与 client 侧约定一致", () => {
-  assert.equal(REMOTE_NAMESPACE, "sessionSearch");
+  assert.equal(REMOTE_NAMESPACE, "sessionFulltextSearch");
 });
 
 test("REMOTE_CONTRIBUTION: 符合 TypertContribution 契约（含 face/schemas/model/invocations）", () => {
@@ -109,9 +109,9 @@ test("REMOTE_CONTRIBUTION: 符合 TypertContribution 契约（含 face/schemas/m
   assert.ok(Array.isArray(REMOTE_CONTRIBUTION.invocations), "方法清单字段名是 invocations，不是 descriptors");
   assert.equal(REMOTE_CONTRIBUTION.descriptors, undefined, "不得使用 descriptors（旧字段名）");
   const d = REMOTE_CONTRIBUTION.invocations[0];
-  assert.equal(d.namespace, "sessionSearch");
+  assert.equal(d.namespace, "sessionFulltextSearch");
   assert.equal(d.method, "query");
-  assert.equal(d.id, "dsh-fulltext-search#sessionSearch/query");
+  assert.equal(d.id, "dsh-fulltext-search#sessionFulltextSearch/query");
   // codec 必须是 strict + create()，否则 rc.2 网关物化失败
   assert.equal(d.parameters[0].codec.mode, "strict");
   assert.equal(typeof d.parameters[0].codec.create, "function");
@@ -119,8 +119,8 @@ test("REMOTE_CONTRIBUTION: 符合 TypertContribution 契约（含 face/schemas/m
   assert.equal(typeof d.result.create, "function");
 });
 
-test("SessionSearchRemote.query: 空查询短路，不扫描磁盘", async () => {
-  const svc = new SessionSearchRemote(fakeCtx());
+test("SessionFulltextSearchRemote.query: 空查询短路，不扫描磁盘", async () => {
+  const svc = new SessionFulltextSearchRemote(fakeCtx());
   for (const q of ["", "   ", "\n\t"]) {
     const res = await svc.query({ query: q });
     assert.equal(res.totalHits, 0);
@@ -129,36 +129,36 @@ test("SessionSearchRemote.query: 空查询短路，不扫描磁盘", async () =>
   }
 });
 
-test("SessionSearchRemote.query: 非对象入参不抛错", async () => {
-  const svc = new SessionSearchRemote(fakeCtx());
+test("SessionFulltextSearchRemote.query: 非对象入参不抛错", async () => {
+  const svc = new SessionFulltextSearchRemote(fakeCtx());
   for (const bad of [undefined, null, 42, "x", []]) {
     const res = await svc.query(bad);
     assert.equal(res.totalHits, 0);
   }
 });
 
-test("SessionSearchRemote.query: 超长查询被截断而非抛错", async () => {
-  const svc = new SessionSearchRemote(fakeCtx());
+test("SessionFulltextSearchRemote.query: 超长查询被截断而非抛错", async () => {
+  const svc = new SessionFulltextSearchRemote(fakeCtx());
   const res = await withFixtureHome(() => svc.query({ query: "x".repeat(5000), maxSessions: 1, limit: 1 }));
   assert.ok(res.query.length <= 500, `查询应被截断，实际 ${res.query.length}`);
 });
 
-test("SessionSearchRemote.query: 在隔离的 fixture 根上真实命中", async () => {
-  const svc = new SessionSearchRemote(fakeCtx());
+test("SessionFulltextSearchRemote.query: 在隔离的 fixture 根上真实命中", async () => {
+  const svc = new SessionFulltextSearchRemote(fakeCtx());
   const res = await withFixtureHome(() => svc.query({ query: "kumquat", limit: 5, maxSessions: 10 }));
   assert.ok(res.totalHits >= 1, "应命中 fixture 中的 kumquat");
   assert.equal(res.matches[0].title, "kumquat investigation");
 });
 
-test("SessionSearchRemote.query: limit / maxSessions 被夹到安全范围", async () => {
-  const svc = new SessionSearchRemote(fakeCtx());
+test("SessionFulltextSearchRemote.query: limit / maxSessions 被夹到安全范围", async () => {
+  const svc = new SessionFulltextSearchRemote(fakeCtx());
   const res = await withFixtureHome(() => svc.query({ query: "the", limit: 99999, maxSessions: 99999 }));
   assert.ok(res.sessionsScanned <= 200, "maxSessions 上限 200");
   assert.ok(res.matches.every((m) => m.lines.length <= 20), "limit 上限 20");
 });
 
-test("SessionSearchRemote.query: 负数/NaN/小数入参回落默认值", async () => {
-  const svc = new SessionSearchRemote(fakeCtx());
+test("SessionFulltextSearchRemote.query: 负数/NaN/小数入参回落默认值", async () => {
+  const svc = new SessionFulltextSearchRemote(fakeCtx());
   for (const bad of [-5, NaN, Infinity, 1.7, "3"]) {
     const res = await withFixtureHome(() => svc.query({ query: "the", limit: bad, maxSessions: bad }));
     assert.ok(res.sessionsScanned >= 0);
@@ -207,7 +207,7 @@ test("client.js: 范围重搜 effect 只能依赖 groups —— 依赖 runSearch
 });
 
 test("client.js: 客户端 codec 透传 groups（漏掉会让开关点了没反应）", () => {
-  const codec = clientSrc.match(/codec: strictCodec\(`\$\{REMOTE_PACKAGE\}#SessionSearchQuery`[\s\S]*?\n\s{14}\}\),/);
+  const codec = clientSrc.match(/codec: strictCodec\(`\$\{REMOTE_PACKAGE\}#SessionFulltextSearchQuery`[\s\S]*?\n\s{14}\}\),/);
   assert.ok(codec, "应能定位客户端请求 codec");
   assert.match(codec[0], /groups:\s*Array\.isArray\(value\.groups\)/,
     "客户端 codec 必须与 Host 侧同步透传 groups");
@@ -279,7 +279,7 @@ test("client.js: 注册 slot 时直接传组件函数（不是包一层 jsx）",
   const target = call[1];
   assert.ok(
     /^[A-Z]/.test(target),
-    `slot 注册的第二个实参必须是组件函数本身（形如 SessionSearchEntry），实际: ${target}`,
+    `slot 注册的第二个实参必须是组件函数本身（形如 SessionFulltextSearchEntry），实际: ${target}`,
   );
   // 不得是箭头函数包装
   assert.ok(
@@ -337,10 +337,10 @@ test("client.js: Host 与 Client 的 Remote 描述符逐字一致", () => {
   const clientDesc = clientSrc.match(/id:\s*`\$\{REMOTE_PACKAGE\}#\$\{REMOTE_NAMESPACE\}\/\$\{REMOTE_METHOD\}`/);
   assert.ok(clientDesc, "client 侧 descriptor id 结构应与 host 一致");
   assert.match(clientSrc, /const REMOTE_PACKAGE = "dsh-fulltext-search"/);
-  assert.match(clientSrc, /const REMOTE_NAMESPACE = "sessionSearch"/);
+  assert.match(clientSrc, /const REMOTE_NAMESPACE = "sessionFulltextSearch"/);
   assert.match(clientSrc, /const REMOTE_METHOD = "query"/);
   const host = REMOTE_CONTRIBUTION.invocations[0];
-  assert.equal(host.namespace, "sessionSearch");
+  assert.equal(host.namespace, "sessionFulltextSearch");
   assert.equal(host.method, "query");
 });
 

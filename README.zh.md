@@ -13,7 +13,7 @@
 
 ## 功能
 
-- `session_search` — 关键词全文搜索：返回命中会话（标题 / ID / 工作目录）、命中行号与具体行内容
+- `session_fulltext_search` — 关键词全文搜索：返回命中会话（标题 / ID / 工作目录）、命中行号与具体行内容
 - 按最近使用排序，默认扫描最近 20 个会话；`maxSessions` / `limit` 可调
 - 默认不区分大小写（可用 `caseSensitive` 开关）
 - **图形界面**：侧栏底部入口，关键词搜索，点击结果直接打开该会话
@@ -36,9 +36,9 @@ dsh plugin --profile web add dsh-fulltext-search
 
 ## 使用（agent 工具）
 
-- 「我上次讨论过 `<关键词>`，帮我找找」→ 调用 `session_search`
-- 「搜索会话里所有提到 `<函数名>` 的地方」→ `session_search` query=`<函数名>`
-- English: "Find where I mentioned `<keyword>`" → `session_search`
+- 「我上次讨论过 `<关键词>`，帮我找找」→ 调用 `session_fulltext_search`
+- 「搜索会话里所有提到 `<函数名>` 的地方」→ `session_fulltext_search` query=`<函数名>`
+- English: "Find where I mentioned `<keyword>`" → `session_fulltext_search`
 
 ### 参数
 
@@ -69,6 +69,19 @@ npm test        # 35 个用例：记录适配、zstd 分帧、搜索语义、真
 
 测试 fixture 由**真实**的 `0.2.0-rc.2` 会话记录构造，包含一个与 dsh 实际落盘
 布局一致的多帧 zstd 文件。
+
+## 命名（为什么是 `session_fulltext_search` 而不是 `session_search`）
+
+DSH 自带一个**实验性内置子插件** `@deepseek-ai/dsh-tool-session-query`，它注册了五个
+agent 工具名：`session_search`、`session_event_search`、`session_trace`、
+`session_event_trace`、`session_event_read`。同名工具被注册两次时，其中一边会被静默
+覆盖（或注册失败）。
+
+因此本插件的 agent 工具名用 **`session_fulltext_search`**，并把整个 `session_*`
+家族对齐避让：typert remote 命名空间为 `sessionFulltextSearch`，侧栏 locale 命名空间为
+`session-fulltext-search`。`lib/index.js` 导出 `RESERVED_SESSION_TOOL_NAMES`（上游
+名单快照）与 `assertNoReservedToolName()`，注册前先自检；`test/naming.test.js` 会在
+任何一处改回旧名时报红 —— 后续改名请留在这份名单之外。
 
 ## 为什么选它
 
