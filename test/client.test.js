@@ -869,3 +869,57 @@ test("engine.js: 只剔除真 subagent（origin 判据），且可关闭", async
     fsMod.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ------------------------------------------------- 命中定位（0.2.1）
+
+test("client.js: 跳转链依赖宿主真实 API（loadThrough / binding / data-chat-anchor-key）", () => {
+  // 定位链每一环的宿主 API 名都必须拼对，一处拼错整链静默失效：
+  //   sessions.binding(id) → binding.session.loadThrough(seq)
+  //   uiConversation.binding(sb).target("chat").getSnapshot() → snapshot.nodes.values()
+  assert.match(clientSrc, /sessions\.binding\(|ctx\?\.sessions/, "应经 sessions.binding 拿会话绑定");
+  assert.match(clientSrc, /loadThrough\(/, "应用 loadThrough(seq) 翻页覆盖目标");
+  assert.match(clientSrc, /uiConversation/, "应经 ctx.uiConversation 拿 conversation 服务");
+  assert.match(clientSrc, /\.target\("chat"\)/, "应取 chat 视图");
+  assert.match(clientSrc, /nodes\.values\(\)/, "应遍历 chat 节点");
+  assert.match(clientSrc, /anchorSeq/, "应以 anchorSeq 找最近节点");
+  assert.match(clientSrc, /data-chat-anchor-key/, "DOM 定位应走宿主聊天行锚点属性");
+});
+
+test("client.js: 点结果带 seq 调 locateInSession；真 subagent 不定位", () => {
+  assert.match(clientSrc, /locateInSession\(sessionId, seq\)/, "openSession 应带解析后的 seq 定位");
+  assert.match(clientSrc, /seq !== undefined && !isSubagent\) void locateInSession/, "subagent 地址会话不得走定位");
+});
+
+test("client.js: 定位竞态守卫（新一轮跳转让旧轮失效）", () => {
+  assert.match(clientSrc, /jumpTokenRef\.current !== token/, "等待循环必须检查令牌");
+  assert.match(clientSrc, /\+\+jumpTokenRef\.current/, "每次定位必须取新令牌");
+});
+
+test("client.js: flash 高亮样式与摘除", () => {
+  assert.match(clientSrc, /dsss-jumpTarget/, "应有 flash 类名");
+  assert.match(clientSrc, /dsss-jumpFlash/, "应有 flash keyframes");
+  assert.match(clientSrc, /animationend/, "动画结束应摘除类名");
+  // token 真实性由既有测试兜底，这里只防 keyframes 丢失。
+});
+
+test("client.js: 结果行多条命中可分别跳转（点哪条跳哪条）", () => {
+  assert.match(clientSrc, /onOpen\(\{ \.\.\.match, seq: l\.seq \}\)/, "命中子行应携带该条 seq 重新打开");
+  assert.match(clientSrc, /lines\.slice\(0, 4\)/, "命中子行应有条数上限，防长会话撑爆面板");
+});
+
+test("client.js: result codec 透传 matches（seq 随行下发，不丢字段）", () => {
+  // 客户端 result codec 是宽容 parse：matches 数组整组透传即可，不得逐字段重建
+  //（逐字段重建会把 seq 静默丢掉）。
+  const codec = clientSrc.match(/result: strictCodec\(`\$\{REMOTE_PACKAGE\}#SessionFulltextSearchResult[\s\S]*?\n\s{10}\}\),/);
+  assert.ok(codec, "应能定位客户端 result codec");
+  assert.match(codec[0], /matches: Array\.isArray\(value\.matches\) \? value\.matches : \[\]/,
+    "matches 必须整组透传");
+});
+
+test("client.js: 整会话打开（Enter/标题行）也带首条命中 seq 兜底", () => {
+  // 回归：Enter 与标题行只传 match，seq 藏在 lines[0] —— 不兜底就永远不跳。
+  assert.match(clientSrc, /hitSeqOf/, "seq 解析应收敛为纯函数 hitSeqOf");
+  assert.match(clientSrc, /match\.lines\[0\]/, "openSession 应以 lines[0].seq 兜底");
+  assert.match(clientSrc, /Array\.isArray\(match\.lines\)/, "lines 兜底前先验数组");
+  assert.match(clientSrc, /typeof match\.seq === "number"/, "显式 match.seq 优先");
+});

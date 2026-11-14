@@ -33,6 +33,15 @@ dsh plugin --profile web add dsh-fulltext-search
 
 Click the **search icon at the sidebar foot** (next to Settings) to open the
 full-text search panel. Type a keyword, press Enter, and click **Open** on any
+result to jump straight to that past session. Since **0.2.1** the view also
+**scrolls to the matched line and highlights it** (it pages history via
+`session.loadThrough(seq)` and locates the nearest chat node by envelope `seq`;
+if the exact line was compacted away it falls back to simply opening the
+session). A session with several hits expands up to four clickable sub-rows —
+click the one you want.
+
+Click the **search icon at the sidebar foot** (next to Settings) to open the
+full-text search panel. Type a keyword, press Enter, and click **Open** on any
 result to jump straight to that past session.
 
 ## Usage (agent tool)

@@ -3,6 +3,25 @@
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.1] - 2026-11-15
+
+### 新增
+
+- **点搜索结果直接跳到那句话**（此前只能打开会话后手动往上翻）：
+  - 引擎在每条命中上新增可选 `seq`（envelope 事件序号），随 agent 工具与 GUI 结果
+    一起下发；工具输出 schema 同步声明（`additionalProperties:false` 下可选字段必须
+    显式声明，否则抛 `ToolOutputError`）。
+  - GUI 打开会话后驱动 `session.loadThrough(seq)` 把历史窗口翻页覆盖目标，
+    在 chat 视图节点里取 `anchorSeq` 最近节点，经宿主渲染行的
+    `data-chat-anchor-key` 锚点 DOM 定位，滚动居中并短暂高亮。整条链照
+    `@deepseek-ai/dsh-experimental-session-inspector` 的
+    `InspectorChatRevealer` 思路实现；任何一步失败都静默降级为「只打开」
+    （例如命中内容已被 compaction 压缩掉）。
+  - 多条命中的会话在结果行下展开最多 4 条可点子行：点哪条跳哪条；
+    Enter / 整行点击取首条命中定位。
+  - 真 subagent（`origin:'subagent'`，需 SubagentAddress 打开）暂不定位。
+  - 定位带令牌竞态守卫：新一轮跳转让旧轮的所有等待循环失效。
+
 ## [0.2.0] - 2026-11-11
 
 ### 变更（破坏性）

@@ -432,3 +432,53 @@ test("工具输出 schema 声明了 kind —— 否则 additionalProperties:fals
   }
   assert.ok(checked > 0, "应至少校验到一条命中");
 });
+
+// ---------------------------------------------------------------- seq 透传（0.2.1 命中定位）
+
+test("toEntry: 透传 envelope 顶层 seq（跳转定位的坐标）", () => {
+  const line = JSON.stringify({
+    type: "user/message", seq: 42, time: 1700,
+    data: { content: [{ type: "text", text: "hello world" }], role: "user" },
+  });
+  const e = toEntry(line, 5);
+  assert.equal(e.seq, 42, "seq 应原样透传");
+});
+
+test("toEntry: 无 seq 的记录不带 seq 键（undefined 键会砸 schema）", () => {
+  // 老格式 / 部分结构记录没有 seq。对象上带 seq: undefined 会被
+  // hitLineSchema 的 additionalProperties:false 判成未声明属性。
+  const line = JSON.stringify({
+    type: "assistant/message",
+    data: { message: { role: "assistant", content: [{ type: "text", text: "T" }] } },
+  });
+  const e = toEntry(line, 1);
+  assert.equal(e.seq, undefined);
+  assert.ok(!Object.hasOwn(e, "seq"), "不得出现 own key seq: undefined");
+});
+
+test("searchInLog: 命中行带 envelope seq（含原始行兜底）", () => {
+  const hits = searchInLog(PLAIN, "kumquat", 10, false);
+  assert.ok(hits.length > 0);
+  for (const h of hits) {
+    if (Object.hasOwn(h, "seq")) {
+      assert.equal(typeof h.seq, "number");
+      assert.ok(Number.isSafeInteger(h.seq));
+    }
+  }
+  // fixture 的 title 行带 seq:10
+  const titleHit = hits.find((h) => h.kind === "title");
+  assert.ok(titleHit);
+  assert.equal(titleHit.seq, 10, "title envelope 的 seq 应为 10");
+});
+
+test("searchSessions: matches[].lines[] 的 seq 与 lineNo 并存", () => {
+  const res = searchSessions({ query: "kumquat", root: join(here, "sessions"), maxSessions: 10, limit: 5 });
+  const m = res.matches[0];
+  assert.ok(m.lines.length > 0);
+  const withSeq = m.lines.find((l) => l.seq !== undefined);
+  assert.ok(withSeq, "至少一条命中应带 seq");
+  // 工具输出 schema 允许可选 seq —— 显式核对声明，防回归：
+  const lineProps = searchOutputSchema.properties.matches.items.properties.lines.items.properties;
+  assert.ok(lineProps.seq, "hitLineSchema 应声明 seq");
+  assert.equal(lineProps.seq.required, undefined, "seq 必须是可选字段");
+});
