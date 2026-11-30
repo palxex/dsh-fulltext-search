@@ -325,9 +325,21 @@ test("package.json: dsh.client 声明合法（platform=web + 注入包名数组�
   assert.ok(client, "package.json 应声明 dsh.client（GUI 半区）");
   assert.equal(client.platform, "web");
   assert.ok(Array.isArray(client.inject), "dsh.client.inject 应为数组");
-  // dsh.client.inject 里是**客户端插件包名**（与 module 层的短服务名不同）
+  // dsh.client.inject 既可写**客户端插件包名**（@deepseek-ai/xxx），
+  // 也可直接写**客户端服务短名**（sessions / uiConversation / slots …）——
+  // 官方 dsh-easyrewrite 就是短名写法（dsh.easyrewrite 的 inject：
+  // ["slots","sessions","workspaces","conversation","uiConversation",...]）。
   for (const spec of client.inject) {
-    assert.match(spec, /^@deepseek-ai\//, `dsh.client.inject 应为包名，实际: ${spec}`);
+    assert.ok(
+      /^@deepseek-ai\//.test(spec) || /^[a-zA-Z][a-zA-Z0-9]*$/.test(spec),
+      `dsh.client.inject 应为包名或服务短名，实际: ${spec}`,
+    );
+  }
+  // ⚠️ 命中定位必须注入这两个服务，否则 client bundle 里 ctx.sessions /
+  // ctx.uiConversation 读取时抛 "cannot get property ... without inject"，
+  // 定位链第一步就静默断（症状：点结果只打开会话、永远不跳）。
+  for (const need of ["sessions", "uiConversation"]) {
+    assert.ok(client.inject.includes(need), `dsh.client.inject 缺少 "${need}"——命中定位会失效`);
   }
   assert.ok(pkg.exports["./client"], 'exports["./client"] 必须存在，否则 host 报 "declares dsh.client but exports no ./client bundle"');
 });
@@ -922,4 +934,44 @@ test("client.js: 整会话打开（Enter/标题行）也带首条命中 seq 兜�
   assert.match(clientSrc, /match\.lines\[0\]/, "openSession 应以 lines[0].seq 兜底");
   assert.match(clientSrc, /Array\.isArray\(match\.lines\)/, "lines 兜底前先验数组");
   assert.match(clientSrc, /typeof match\.seq === "number"/, "显式 match.seq 优先");
+});
+
+// ------------------------------------------------- 命中定位契约（0.2.1 回归防线）
+
+test("client.js: bundle inject 必须含 sessions 与 uiConversation（定位链的入口）", () => {
+  // 回归防线：缺这两个服务时 ctx.sessions / ctx.uiConversation 读取抛
+  // "cannot get property ... without inject"，整个定位链第一步就静默断，
+  // 症状「点结果只打开会话、永远不跳」——实测踩过。
+  const m = clientSrc.match(/bundleModule\.exports\.inject = \[([\s\S]*?)\]/);
+  assert.ok(m, "应导出 inject");
+  const list = [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  for (const need of ["sessions", "uiConversation"]) {
+    assert.ok(list.includes(need), `bundle inject 缺少 "${need}"——定位链会静默失效`);
+  }
+});
+
+test("client.js: 覆盖判定必须基于 session.baseSeq（不是节点 anchorSeq）", () => {
+  // 回归防线：anchorSeq 是渲染排序序号、baseSeq 是已加载窗口最旧事件 seq，
+  // 两套编号。用 anchorSeq 判覆盖会把「早就覆盖」误判成「永不覆盖」，
+  // loadThrough 一次都不触发（实测：点任意命中都停在会话底部）。
+  assert.match(clientSrc, /session\.baseSeq/, "覆盖判定应读 session.baseSeq");
+  assert.match(clientSrc, /loadThrough\(seq\)/, "未覆盖时应驱动 loadThrough 翻页");
+  // 覆盖表达必须是「baseSeq <= seq」——与宿主 loadThrough 内部的短路条件一致
+  assert.match(clientSrc, /baseSeq <= seq/, "覆盖条件应为 baseSeq <= seq（宿主同款判断）");
+});
+
+test("client.js: 节点选择应在同 turn 内优先 user / context 内容节点", () => {
+  // 回归防线：seq 最近的节点可能是 command / tool-call（这类节点没有
+  // location.turn），而命中文本实际渲染成 user（user/message）或
+  // context（inbox 注入）节点。直接取 seq 最近节点会落到不相干的行。
+  assert.match(clientSrc, /n\.kind === `user` && n\.location\?\.turn\?\.turn === anchorTurn|n\.kind === "user" && n\.location\?\.turn\?\.turn === anchorTurn/, "同 turn 内应优先选 user 节点");
+  assert.match(clientSrc, /n\.kind === `context` && n\.location\?\.turn\?\.turn === anchorTurn|n\.kind === "context" && n\.location\?\.turn\?\.turn === anchorTurn/, "其次选 context 节点（inbox 命中）");
+});
+
+test("client.js: 必须显式置 scrollTop（宿主的 follow-tail 会拉回底部）", () => {
+  // 回归防线：只调 scrollIntoView 不做 scrollTop 补偿时，宿主「跟尾部」逻辑
+  // 会把滚动立刻拉回底部（实测：调用后 scrollTop 仍是底部值，目标行在
+  // 视口上方 18 万 px 处）。
+  assert.match(clientSrc, /scrollIntoView\(/, "应先 scrollIntoView 把行带入可视区");
+  assert.match(clientSrc, /scroller\.scrollTop = target/, "必须显式设置滚动容器 scrollTop");
 });

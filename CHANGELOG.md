@@ -12,15 +12,41 @@
     一起下发；工具输出 schema 同步声明（`additionalProperties:false` 下可选字段必须
     显式声明，否则抛 `ToolOutputError`）。
   - GUI 打开会话后驱动 `session.loadThrough(seq)` 把历史窗口翻页覆盖目标，
-    在 chat 视图节点里取 `anchorSeq` 最近节点，经宿主渲染行的
-    `data-chat-anchor-key` 锚点 DOM 定位，滚动居中并短暂高亮。整条链照
-    `@deepseek-ai/dsh-experimental-session-inspector` 的
+    取事件 seq 最近的 chat 节点（同 turn 内优先 `user`，其次 `context`），
+    经宿主渲染行的 `data-chat-anchor-key` 锚点 DOM 定位，滚动居中并短暂高亮。
+    整条链照 `@deepseek-ai/dsh-experimental-session-inspector` 的
     `InspectorChatRevealer` 思路实现；任何一步失败都静默降级为「只打开」
     （例如命中内容已被 compaction 压缩掉）。
   - 多条命中的会话在结果行下展开最多 4 条可点子行：点哪条跳哪条；
     Enter / 整行点击取首条命中定位。
   - 真 subagent（`origin:'subagent'`，需 SubagentAddress 打开）暂不定位。
   - 定位带令牌竞态守卫：新一轮跳转让旧轮的所有等待循环失效。
+
+### 修复
+
+三个 bug 曾让整条定位链静默失效（症状收敛为「点结果只打开会话、永远不跳」），
+均在真机（ego browser）复测两条不同命中定位后确认：
+
+- **client bundle 漏注入 `sessions` / `uiConversation`**：`ctx.sessions` 读取时
+  抛 `cannot get property "sessions" without inject`，定位链第一步就断，
+  且旧代码把异常吞掉，表面看不出问题。已在 `lib/client.js` 的
+  `exports.inject` 与 `package.json` 的 `dsh.client.inject` 补齐（短服务名写法
+  与官方 `dsh-easyrewrite` 一致）。
+- **覆盖判定用了错误坐标系**：原用节点 `anchorSeq`（渲染排序序号）判断历史窗口
+  是否覆盖目标，与事件 seq 是两套编号，导致 `loadThrough` 一次都不触发。
+  改用宿主暴露的 `session.baseSeq`（已加载窗口最旧事件 seq），判据与宿主
+  `loadThrough` 内部的短路条件对齐（`baseSeq <= seq`）。
+- **节点匹配落点错**：事件 seq 最近的节点可能是 `command` / `tool-call`（这类
+  节点没有 `location.turn`），而命中文本实际渲染成 `user`（user/message）或
+  `context`（inbox 注入消息）节点。改为「取 seq 最近节点 → 同 turn 内优先
+  user，其次 context」。
+- **滚动被宿主 follow-tail 拉回底部**：只调 `scrollIntoView` 会被宿主「跟尾部」
+  逻辑立刻拉回（实测目标行落在视口上方约 18 万 px 处）。现先
+  `scrollIntoView` 居中，再显式计算并置位滚动容器 `scrollTop`。
+
+新增 4 条客户端契约测试（inject 必需项、baseSeq 覆盖判据、同 turn user/context
+优先、显式 scrollTop）作为回归防线；`dsh.client.inject` 的旧断言要求「必须全部
+是 `@deepseek-ai/` 包名」与实际不符（官方插件也用短服务名），已放宽并加断言。
 
 ## [0.2.0] - 2026-11-11
 
