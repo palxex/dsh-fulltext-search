@@ -968,10 +968,17 @@ test("client.js: 节点选择应在同 turn 内优先 user / context 内容节�
   assert.match(clientSrc, /n\.kind === `context` && n\.location\?\.turn\?\.turn === anchorTurn|n\.kind === "context" && n\.location\?\.turn\?\.turn === anchorTurn/, "其次选 context 节点（inbox 命中）");
 });
 
-test("client.js: 必须显式置 scrollTop（宿主的 follow-tail 会拉回底部）", () => {
-  // 回归防线：只调 scrollIntoView 不做 scrollTop 补偿时，宿主「跟尾部」逻辑
-  // 会把滚动立刻拉回底部（实测：调用后 scrollTop 仍是底部值，目标行在
-  // 视口上方 18 万 px 处）。
-  assert.match(clientSrc, /scrollIntoView\(/, "应先 scrollIntoView 把行带入可视区");
-  assert.match(clientSrc, /scroller\.scrollTop = target/, "必须显式设置滚动容器 scrollTop");
+test("client.js: 必须用绝对坐标置 scrollTop，且不能依赖 scrollIntoView", () => {
+  // 回归防线（实测踩过三次，勿再退化）：
+  //   1) `scrollIntoView` 在宿主虚拟长列表 + 分批加载下只挪 634px 就停
+  //      （目标在视口上方 12668px），永远不到位；
+  //   2) 分批加载会在滚动后继续往列表顶部插内容，把位置整段挤走
+  //      （scrollH 15954 → 20918，top 0 → 4694），必须循环收敛重算。
+  // 正确做法：absTop = scroller.scrollTop + rowRect.top - scrollerRect.top。
+  assert.match(clientSrc, /scroller\.scrollTop = target/, "必须显式置位滚动容器 scrollTop");
+  assert.match(clientSrc, /absTop - \(scroller\.clientHeight - rowRect\.height\) \/ 2/, "应按绝对坐标减半视口高居中");
+  assert.match(clientSrc, /for \(let pass = 0; pass < 6; pass\+\+\)/, "必须循环收敛（分批加载会挤走位置）");
+  // 只查代码，排除注释（注释里点名它是为了警示）
+  const codeOnly = clientSrc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.ok(!/scrollIntoView/.test(codeOnly), "不得依赖 scrollIntoView（虚拟列表下只挪一小段）");
 });

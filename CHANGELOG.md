@@ -3,6 +3,26 @@
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.2] - 2026-12-01
+
+### 修复（严重）
+
+- **点任意命中都跳到会话最下方**：根因是**分批加载**。宿主的
+  `loadThrough(seq)` 在 baseSeq 覆盖目标后仍会继续把更早的历史往列表顶部插，
+  scrollHeight 实测从 14549 涨到 30814、15954 涨到 20918，滚动位置被整段挤走
+  （top 从 0 被平移到 16265）。
+- **废弃 `scrollIntoView` 定位**：宿主是虚拟长列表，实测 `scrollIntoView`
+  只挪 634px 就停（目标在视口上方 12668px），永远不到位。
+- 改为**绝对文档坐标 + 收敛循环**：
+  `absTop = scroller.scrollTop + rowRect.top - scrollerRect.top`，
+  减去半个视口高置中；随后等 DOM 稳定并用绝对坐标重算再滚，
+  直到目标行真正落在视口内（实测 2 轮收敛，落点稳定）。
+
+### 测试
+
+- 更新「必须显式置 scrollTop」契约为「必须绝对置位 + 禁 scrollIntoView」，
+  防止再退化到无效方案。
+
 ## [0.2.1] - 2026-11-15
 
 ### 新增
