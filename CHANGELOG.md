@@ -3,6 +3,16 @@
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.5] - 2026-12-01
+
+### 修复（跨会话定位偶发失败）
+
+0.2.4 的周期性重试在**跨会话切换**时仍会偶发失败：会话刚切换时宿主
+`openState` 还停留在非 `"open"`，此时 `loadThrough` 是 no-op，重试只是空转。
+加入宿主自己的就绪门禁：`session.getSnapshot().openState === "open"`
+（判据见 `@deepseek-ai/dsh-client-ui-reference` 的 "session is not open" 检查），
+等会话真正 open 后再驱动翻页。
+
 ## [0.2.4] - 2026-12-01
 
 ### 修复（严重，冷启动定位失败）
