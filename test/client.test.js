@@ -968,17 +968,19 @@ test("client.js: 节点选择应在同 turn 内优先 user / context 内容节�
   assert.match(clientSrc, /n\.kind === `context` && n\.location\?\.turn\?\.turn === anchorTurn|n\.kind === "context" && n\.location\?\.turn\?\.turn === anchorTurn/, "其次选 context 节点（inbox 命中）");
 });
 
-test("client.js: 必须用绝对坐标置 scrollTop，且不能依赖 scrollIntoView", () => {
-  // 回归防线（实测踩过三次，勿再退化）：
-  //   1) `scrollIntoView` 在宿主虚拟长列表 + 分批加载下只挪 634px 就停
-  //      （目标在视口上方 12668px），永远不到位；
-  //   2) 分批加载会在滚动后继续往列表顶部插内容，把位置整段挤走
-  //      （scrollH 15954 → 20918，top 0 → 4694），必须循环收敛重算。
-  // 正确做法：absTop = scroller.scrollTop + rowRect.top - scrollerRect.top。
-  assert.match(clientSrc, /scroller\.scrollTop = target/, "必须显式置位滚动容器 scrollTop");
-  assert.match(clientSrc, /absTop - \(scroller\.clientHeight - rowRect\.height\) \/ 2/, "应按绝对坐标减半视口高居中");
-  assert.match(clientSrc, /for \(let pass = 0; pass < 6; pass\+\+\)/, "必须循环收敛（分批加载会挤走位置）");
-  // 只查代码，排除注释（注释里点名它是为了警示）
+test("client.js: 定位必须交给宿主轮次导航，不得自己写 scrollTop", () => {
+  // 回归防线（实测踩过四次，勿再退化）：
+  //   1) `scrollIntoView`：虚拟长列表下只挪 634px 就停（目标在视口上方 12668px）；
+  //   2) 绝对坐标 + scrollIntoView：分批加载把位置整段挤走（top 0 → 4694）；
+  //   3) 绝对坐标 + 收敛循环 + rAF 竞争：8 帧内赢，随后仍被拉回；
+  //   4) 手动对照实验：设 scrollTop=1000 → 506ms 后一次性跳到 8933。
+  // 宿主的「阅读位置保留」机制会重算一切外部写入（reclaimBelow/preserve），
+  // 唯一可靠路径是它自己的轮次导航（rail 按钮 → navigateToTurn）。
+  // 正解判据：
+  assert.match(clientSrc, /button\[data-index="' \+ \(hit\.turn - 1\) \+ '"\]/, "必须点宿主轮次轨上对应按钮");
+  assert.match(clientSrc, /\.click\(\)/, "导航由宿主按钮触发");
+  // 不得自己写滚动容器的 scrollTop（会被宿主位置保留重算）
   const codeOnly = clientSrc.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.ok(!/scroller\.scrollTop\s*=/.test(codeOnly), "不得直接写 scrollTop（宿主会重算掉）");
   assert.ok(!/scrollIntoView/.test(codeOnly), "不得依赖 scrollIntoView（虚拟列表下只挪一小段）");
 });
