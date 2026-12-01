@@ -3,6 +3,20 @@
 本文件按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.2.4] - 2026-12-01
+
+### 修复（严重，冷启动定位失败）
+
+0.2.3 的定位链在**冷启动（全新打开某会话）时仍会失败**，第二次点击才成功。
+根因两个：
+
+- `waitForSeqCoverage` 只在 `baseSeq` 变化时才调用 `loadThrough`。会话刚
+  openSession 出来时宿主 `openState` 尚未到 `"open"`，此时 `loadThrough` 是
+  no-op：`baseSeq` 不变 → 之后再也不会重试，一路空转到超时。改为按
+  **时间间隔**（2 秒）重试，覆盖 openState 尚未就绪的窗口。
+- 超时 20 秒对冷启动不够：宿主历史是惰性加载，首次打开要现翻几千上万条
+  事件才能覆盖目标 seq（实测约 30s+）。提升到 45 秒。
+
 ## [0.2.3] - 2026-12-01
 
 ### 修复（严重，0.2.1/0.2.2 的滚动方案确实无效）
